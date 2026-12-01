@@ -251,6 +251,15 @@ func NewTailscale(option TailscaleOption) (*Tailscale, error) {
 			},
 			SystemPacketListener: func(ctx context.Context, network, address string) (net.PacketConn, error) {
 				log.Debugln("[Tailscale](%s) SystemPacketListener: start listen %s %s", option.Name, network, address)
+				// The dialer needs a concrete unspecified endpoint of the
+				// matching family; an empty AddrPort makes the packet listener
+				// reject the request before it reaches the socket (upstream #3535).
+				var rAddrPort netip.AddrPort
+				if strings.HasSuffix(network, "6") {
+					rAddrPort = netip.AddrPortFrom(netip.IPv6Unspecified(), 0)
+				} else {
+					rAddrPort = netip.AddrPortFrom(netip.IPv4Unspecified(), 0)
+				}
 				var pc net.PacketConn
 				var err error
 				if option.Interface == "" && dialer.DefaultSocketHook == nil {
@@ -277,7 +286,7 @@ func NewTailscale(option TailscaleOption) (*Tailscale, error) {
 					}
 					pc, err = lc.ListenPacket(ctx, network, address)
 				} else {
-					pc, err = outbound.dialer.ListenPacket(ctx, network, address, netip.AddrPort{})
+					pc, err = outbound.dialer.ListenPacket(ctx, network, address, rAddrPort)
 				}
 				log.Debugln("[Tailscale](%s) SystemPacketListener: finish listen %s %s, err: %v", option.Name, network, address, err)
 				return pc, err
