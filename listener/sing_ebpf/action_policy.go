@@ -184,11 +184,17 @@ func appendPortDecisions(scope *commonEBPF.ActionScope, bypass []PortRange, dnsM
 	// query in kernel before it ever reaches the DNS pipeline and no fake-ip
 	// would be allocated. Only off passes port 53 in kernel.
 	if dnsMode != dnsModeOff {
+		// AfterSelectors so a UID/source policy still runs first: an
+		// exclude-uid process must keep its queries out of the DNS pipeline,
+		// otherwise it receives a fake-ip and the later connection is forced
+		// back into the proxy by the fake-ip intercept, defeating the exclude.
+		// Hosts that are not excluded still reach the DNS pipeline because the
+		// after-selectors intercept is applied once no selector bypassed.
 		if enableTCP {
-			scope.DestinationPort = append(scope.DestinationPort, commonEBPF.PortDecision{Protocol: commonEBPF.ProtocolTCP, Port: 53, Action: commonEBPF.DecisionIntercept})
+			scope.DestinationPort = append(scope.DestinationPort, commonEBPF.PortDecision{Protocol: commonEBPF.ProtocolTCP, Port: 53, Action: commonEBPF.DecisionIntercept, AfterSelectors: true})
 		}
 		if enableUDP {
-			scope.DestinationPort = append(scope.DestinationPort, commonEBPF.PortDecision{Protocol: commonEBPF.ProtocolUDP, Port: 53, Action: commonEBPF.DecisionIntercept})
+			scope.DestinationPort = append(scope.DestinationPort, commonEBPF.PortDecision{Protocol: commonEBPF.ProtocolUDP, Port: 53, Action: commonEBPF.DecisionIntercept, AfterSelectors: true})
 		}
 	} else {
 		if enableTCP {

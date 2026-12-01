@@ -117,20 +117,24 @@ func TestAppendPortDecisionsDNSModes(t *testing.T) {
 		appendPortDecisions(&scope, nil, tc.mode, true, true)
 		tcp, tcpSet := commonEBPF.Decision(0), false
 		udp, udpSet := commonEBPF.Decision(0), false
+		tcpAfter, udpAfter := false, false
 		for _, decision := range scope.DestinationPort {
 			if decision.Port != 53 {
 				continue
 			}
 			switch decision.Protocol {
 			case commonEBPF.ProtocolTCP:
-				tcp, tcpSet = decision.Action, true
+				tcp, tcpSet, tcpAfter = decision.Action, true, decision.AfterSelectors
 			case commonEBPF.ProtocolUDP:
-				udp, udpSet = decision.Action, true
+				udp, udpSet, udpAfter = decision.Action, true, decision.AfterSelectors
 			}
 		}
-		if !tcpSet || !udpSet || tcp != tc.want || udp != tc.want {
-			t.Fatalf("mode %s: tcp=%v/%v udp=%v/%v, want both %v",
-				tc.mode, tcp, tcpSet, udp, udpSet, tc.want)
+		// Intercepting modes must also defer to selectors so an exclude-uid
+		// process keeps its queries out of the DNS pipeline.
+		wantAfter := tc.want == commonEBPF.DecisionIntercept
+		if !tcpSet || !udpSet || tcp != tc.want || udp != tc.want || tcpAfter != wantAfter || udpAfter != wantAfter {
+			t.Fatalf("mode %s: tcp=%v/%v after=%v udp=%v/%v after=%v, want both %v after=%v",
+				tc.mode, tcp, tcpSet, tcpAfter, udp, udpSet, udpAfter, tc.want, wantAfter)
 		}
 	}
 	// A bypass-port range that includes 53 must not turn the DNS intercept

@@ -145,7 +145,10 @@ Field behavior:
   `respect_policy` / `respect_bypass` keep the configured nameserver policy.
   The port-53 intercept is applied before bypass CIDRs, so a `bypass-rule-set`
   covering a domestic DNS address (for example CN_IP and 223.5.5.5) no longer
-  prevents fake-ip allocation. `off` always passes 53 in kernel.
+  prevents fake-ip allocation. The intercept is also applied after selector
+  decisions, so a process in `exclude-uid` / `exclude-uid-range` keeps its
+  queries out of the DNS pipeline (no fake-ip) and its connections bypass in
+  kernel. `off` always passes 53 in kernel.
 - `local.bypass-private-address`: private/groupcast/link-local destinations
   keep their real IP and pass in kernel. Default true.
 - `local.bypass-exclude` / `shared.bypass-exclude`: CIDR prefixes that are
