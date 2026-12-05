@@ -183,25 +183,32 @@ func appendPortDecisions(scope *commonEBPF.ActionScope, bypass []PortRange, dnsM
 	// upstream DNS address (for example CN_IP and 223.5.5.5) would pass the
 	// query in kernel before it ever reaches the DNS pipeline and no fake-ip
 	// would be allocated. Only off passes port 53 in kernel.
-	if dnsMode != dnsModeOff {
-		// AfterSelectors so a UID/source policy still runs first: an
-		// exclude-uid process must keep its queries out of the DNS pipeline,
-		// otherwise it receives a fake-ip and the later connection is forced
-		// back into the proxy by the fake-ip intercept, defeating the exclude.
-		// Hosts that are not excluded still reach the DNS pipeline because the
-		// after-selectors intercept is applied once no selector bypassed.
-		if enableTCP {
-			scope.DestinationPort = append(scope.DestinationPort, commonEBPF.PortDecision{Protocol: commonEBPF.ProtocolTCP, Port: 53, Action: commonEBPF.DecisionIntercept, AfterSelectors: true})
-		}
-		if enableUDP {
-			scope.DestinationPort = append(scope.DestinationPort, commonEBPF.PortDecision{Protocol: commonEBPF.ProtocolUDP, Port: 53, Action: commonEBPF.DecisionIntercept, AfterSelectors: true})
-		}
-	} else {
+	// The three DNS modes differ in where port 53 lands relative to selectors:
+	//   - hijack force-delivers 53 to the core even for an exclude-uid process
+	//     (its later connections still bypass in kernel). Fake-ip and
+	//     nameserver policy both need the query in the core, so selectors must
+	//     not be allowed to keep it out.
+	//   - respect_policy / respect_bypass run selectors first: an excluded UID
+	//     keeps its queries out of the DNS pipeline (real IP, no fake-ip) and
+	//     its connections bypass in kernel.
+	//   - off passes 53 in kernel.
+	// In every intercepting mode the intercept still precedes bypass CIDRs, so
+	// a bypass-rule-set covering a domestic DNS address does not pass the query
+	// (issue #45).
+	if dnsMode == dnsModeOff {
 		if enableTCP {
 			scope.DestinationPort = append(scope.DestinationPort, commonEBPF.PortDecision{Protocol: commonEBPF.ProtocolTCP, Port: 53, Action: commonEBPF.DecisionPass})
 		}
 		if enableUDP {
 			scope.DestinationPort = append(scope.DestinationPort, commonEBPF.PortDecision{Protocol: commonEBPF.ProtocolUDP, Port: 53, Action: commonEBPF.DecisionPass})
+		}
+	} else {
+		afterSelectors := dnsMode != dnsModeHijack
+		if enableTCP {
+			scope.DestinationPort = append(scope.DestinationPort, commonEBPF.PortDecision{Protocol: commonEBPF.ProtocolTCP, Port: 53, Action: commonEBPF.DecisionIntercept, AfterSelectors: afterSelectors})
+		}
+		if enableUDP {
+			scope.DestinationPort = append(scope.DestinationPort, commonEBPF.PortDecision{Protocol: commonEBPF.ProtocolUDP, Port: 53, Action: commonEBPF.DecisionIntercept, AfterSelectors: afterSelectors})
 		}
 	}
 }

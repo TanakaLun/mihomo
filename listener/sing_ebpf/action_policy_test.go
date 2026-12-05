@@ -104,13 +104,18 @@ func TestCompileActionPolicyFakeIPWithBypassExclude(t *testing.T) {
 // core never allocates a fake-ip (issue #45).
 func TestAppendPortDecisionsDNSModes(t *testing.T) {
 	cases := []struct {
-		mode string
-		want commonEBPF.Decision
+		mode      string
+		want      commonEBPF.Decision
+		wantAfter bool
 	}{
-		{dnsModeHijack, commonEBPF.DecisionIntercept},
-		{dnsModeRespectPolicy, commonEBPF.DecisionIntercept},
-		{dnsModeRespectBypass, commonEBPF.DecisionIntercept},
-		{dnsModeOff, commonEBPF.DecisionPass},
+		// hijack force-delivers 53 to the core even for exclude-uid processes;
+		// their later connections still bypass in kernel (issue #46).
+		{dnsModeHijack, commonEBPF.DecisionIntercept, false},
+		// respect_policy/respect_bypass run selectors first so an excluded UID
+		// keeps its queries out of the DNS pipeline.
+		{dnsModeRespectPolicy, commonEBPF.DecisionIntercept, true},
+		{dnsModeRespectBypass, commonEBPF.DecisionIntercept, true},
+		{dnsModeOff, commonEBPF.DecisionPass, false},
 	}
 	for _, tc := range cases {
 		var scope commonEBPF.ActionScope
@@ -129,12 +134,9 @@ func TestAppendPortDecisionsDNSModes(t *testing.T) {
 				udp, udpSet, udpAfter = decision.Action, true, decision.AfterSelectors
 			}
 		}
-		// Intercepting modes must also defer to selectors so an exclude-uid
-		// process keeps its queries out of the DNS pipeline.
-		wantAfter := tc.want == commonEBPF.DecisionIntercept
-		if !tcpSet || !udpSet || tcp != tc.want || udp != tc.want || tcpAfter != wantAfter || udpAfter != wantAfter {
+		if !tcpSet || !udpSet || tcp != tc.want || udp != tc.want || tcpAfter != tc.wantAfter || udpAfter != tc.wantAfter {
 			t.Fatalf("mode %s: tcp=%v/%v after=%v udp=%v/%v after=%v, want both %v after=%v",
-				tc.mode, tcp, tcpSet, tcpAfter, udp, udpSet, udpAfter, tc.want, wantAfter)
+				tc.mode, tcp, tcpSet, tcpAfter, udp, udpSet, udpAfter, tc.want, tc.wantAfter)
 		}
 	}
 	// A bypass-port range that includes 53 must not turn the DNS intercept

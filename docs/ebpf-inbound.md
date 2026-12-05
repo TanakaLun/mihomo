@@ -141,14 +141,15 @@ Field behavior:
   requires `data-plane=cgroup`. Empty means auto-detect.
 - `local.dns-mode` / `shared.dns-mode`: `hijack` (default), `respect_policy`,
   `respect_bypass`, or `off`. Every mode except `off` intercepts port 53 into
-  the core's DNS pipeline: `hijack` answers with the local resolver, while
-  `respect_policy` / `respect_bypass` keep the configured nameserver policy.
-  The port-53 intercept is applied before bypass CIDRs, so a `bypass-rule-set`
-  covering a domestic DNS address (for example CN_IP and 223.5.5.5) no longer
-  prevents fake-ip allocation. The intercept is also applied after selector
-  decisions, so a process in `exclude-uid` / `exclude-uid-range` keeps its
-  queries out of the DNS pipeline (no fake-ip) and its connections bypass in
-  kernel. `off` always passes 53 in kernel.
+  the core's DNS pipeline and does so before bypass CIDRs, so a
+  `bypass-rule-set` covering a domestic DNS address (for example CN_IP and
+  223.5.5.5) no longer prevents fake-ip allocation. `hijack` intercepts before
+  selector decisions: even a process in `exclude-uid` / `exclude-uid-range`
+  has its queries answered by the core (real IP or fake-ip), while its later
+  connections still bypass in kernel. `respect_policy` / `respect_bypass`
+  intercept after selector decisions, so an excluded process keeps its queries
+  out of the DNS pipeline (no fake-ip) and its connections bypass in kernel.
+  `off` always passes 53 in kernel.
 - `local.bypass-private-address`: private/groupcast/link-local destinations
   keep their real IP and pass in kernel. Default true.
 - `local.bypass-exclude` / `shared.bypass-exclude`: CIDR prefixes that are
