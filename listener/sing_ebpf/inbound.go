@@ -433,7 +433,12 @@ func (i *Inbound) start() error {
 	}
 	if i.selfBypass != nil {
 		i.unregisterSocketProtect = dialer.RegisterSocketProtectFunc(func(_ context.Context, network, address string, rawConn syscall.RawConn) error {
-			return i.selfBypass.RegisterSocket(rawConn)
+			// The registration token is only needed to unregister while the
+			// socket is alive; beta.3 reclaims closed sockets through
+			// proc_fd_reclaim when the self-bypass map fills up, so the token is
+			// not retained here.
+			_, err := i.selfBypass.RegisterSocket(rawConn)
+			return err
 		})
 		i.protectRegistered = i.unregisterSocketProtect != nil
 	}

@@ -338,7 +338,8 @@ func (i *Inbound) newTCUDPReplySocket(source netip.AddrPort) (*net.UDPConn, erro
 			return err
 		}
 		if i.selfBypass != nil {
-			return i.selfBypass.RegisterSocket(rawConn)
+			_, err := i.selfBypass.RegisterSocket(rawConn)
+			return err
 		}
 		return nil
 	}}
