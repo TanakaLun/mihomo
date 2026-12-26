@@ -200,7 +200,10 @@ Android uses the same cgroup v2 mechanism but the effective cgroup hierarchy
 and permission model differ by vendor. The auto-detected cgroup path can be
 overridden with `local.cgroup-path`. Package policy is resolved to Android UIDs
 and `include-android-user` maps a user ID to its per-user UID range. The DNS
-tethering UID is always excluded.
+tethering UID (1052) is not excluded by default. To let hotspot DNS bypass
+interception, add it to `local.exclude-uid` and use
+`local.dns-mode: respect_policy`; with `hijack`, port 53 is force-rewritten
+regardless of UID policy.
 
 SELinux must permit BPF map/program creation, cgroup attach, and socket
 operations for the mihomo domain. On restricted Android builds the feature is
